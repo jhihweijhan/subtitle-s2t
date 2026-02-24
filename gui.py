@@ -505,7 +505,12 @@ class MainWindow(QMainWindow):
             display_text = f"📁 {path_obj.name}/  ({path_obj})"
         else:
             display_text = f"📄 {path_obj.name}"
+
         self.list_widget.addItem(display_text)
+
+        # 自動選擇最新加入的一筆，以觸發預覽更新
+        new_item = self.list_widget.item(self.list_widget.count() - 1)
+        self.list_widget.setCurrentItem(new_item)
 
     def add_dropped_paths(self, paths):
         for p in paths:
