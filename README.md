@@ -11,13 +11,13 @@
 - 支援整個資料夾批次轉換
 - 支援 Windows 拖放檔案／資料夾轉換（使用 `run_s2t.bat`）
 
-## 安裝
+## 安裝與執行環境
 
-首先需要安裝 `opencc-python-reimplemented`：
+本專案使用 [uv](https://github.com/astral-sh/uv) 進行環境管理，這是一個極速的 Python 包管理器與虛擬環境管理工具。
 
-```bash
-pip install -r requirements.txt
-```
+如果還沒有安裝 `uv`，請先參考官方教學安裝（例如在 Windows 使用 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`，或是在 macOS/Linux 使用 `curl -LsSf https://astral.sh/uv/install.sh | sh`）。
+
+安裝好 `uv` 後，專案在使用時會自動管理虛擬環境並安裝依賴，無須手動設定。
 
 ## 使用方式
 
@@ -25,11 +25,11 @@ pip install -r requirements.txt
 
 ```bash
 # 單一檔案
-python subtitle_s2t.py movie.srt
-python subtitle_s2t.py anime.ass
+uv run subtitle_s2t.py movie.srt
+uv run subtitle_s2t.py anime.ass
 
 # 整個資料夾
-python subtitle_s2t.py /path/to/subtitles/
+uv run subtitle_s2t.py /path/to/subtitles/
 ```
 
 預設會將處理過後的檔案輸出並加上後綴：

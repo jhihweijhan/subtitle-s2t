@@ -1,0 +1,9 @@
+[project]
+name = "subtitle-s2t"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "opencc-python-reimplemented>=0.1.7",
+]
