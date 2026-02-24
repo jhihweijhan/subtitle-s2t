@@ -529,6 +529,11 @@ class MainWindow(QMainWindow):
         self.log_text.clear()
         self.preview_box.clear()
 
+    def log(self, message):
+        self.log_text.append(message)
+        scrollbar = self.log_text.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
+
     def set_ui_enabled(self, enabled):
         self.btn_run.setEnabled(enabled)
         self.btn_add_files.setEnabled(enabled)
