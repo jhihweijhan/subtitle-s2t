@@ -21,6 +21,16 @@
 
 ## 使用方式
 
+### 圖形介面 (GUI) 使用
+
+若是覺得指令太複雜，本工具也內建輕量的 Tkinter 介面。
+
+- **Windows 用戶**：雙擊 `run_gui.bat` 打開應用程式介面
+- **命令列**：輸入以下指令即可啟動圖形介面：
+  ```bash
+  uv run python gui.py
+  ```
+
 ### 命令列使用
 
 ```bash
@@ -37,6 +47,6 @@ uv run subtitle_s2t.py /path/to/subtitles/
 - `movie.zh-TW.srt`
 - `anime.zh-TW.ass`
 
-### Windows 快速使用
+### Windows 快速拖曳
 
 如果你在 Windows 環境下，可以直接把**字幕檔案**或**裝滿字幕的資料夾**拖拉到 `run_s2t.bat` 上放開，程式就會自動列隊進行轉換，並把轉換好的檔案保存在原本資料夾當中。
