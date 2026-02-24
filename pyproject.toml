@@ -6,4 +6,5 @@ readme = "README.md"
 requires-python = ">=3.8"
 dependencies = [
     "opencc-python-reimplemented>=0.1.7",
+    "pyside6>=6.6.3.1",
 ]
