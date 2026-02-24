@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from typing import Optional
 from opencc import OpenCC
 
 # 簡體轉繁體（可改成 s2twp 讓用詞更偏台灣）
@@ -28,7 +29,7 @@ def read_text_with_fallback(path: Path) -> str:
 def convert_text_preserve_tags(text: str) -> str:
     """
     轉換文字，但保留常見標記內容：
-    - ASS 標記：{\xxx}
+    - ASS 標記：{\\xxx}
     - HTML 標記：<...>
     只轉換標記外的文字。
     """
@@ -111,7 +112,7 @@ def convert_ass(content: str) -> str:
     return "".join(out_lines)
 
 
-def convert_file(input_path: Path, output_path: Path | None = None) -> Path:
+def convert_file(input_path: Path, output_path: Optional[Path] = None) -> Path:
     if not input_path.exists():
         raise FileNotFoundError(f"找不到檔案：{input_path}")
 
@@ -129,7 +130,8 @@ def convert_file(input_path: Path, output_path: Path | None = None) -> Path:
 
     if output_path is None:
         # 修改輸出檔名格式為 xxx.zh-TW.srt
-        output_path = input_path.with_name(f"{input_path.stem}.zh-TW{input_path.suffix}")
+        output_path = input_path.with_name(
+            f"{input_path.stem}.zh-TW{input_path.suffix}")
 
     # 強制輸出為 UTF-8
     output_path.write_text(converted, encoding="utf-8")
@@ -158,7 +160,8 @@ def process_path(p: Path):
 def main():
     if len(sys.argv) < 2:
         print("用法：")
-        print("  python subtitle_s2t.py <input.srt|input.ass|directory> [output_path]")
+        print(
+            "  python subtitle_s2t.py <input.srt|input.ass|directory> [output_path]")
         sys.exit(1)
 
     # 支援多個檔案/資料夾拖曳進來 (Windows)
@@ -166,7 +169,7 @@ def main():
         p = Path(path_str)
         if not p.exists():
             continue
-            
+
         process_path(p)
 
 
