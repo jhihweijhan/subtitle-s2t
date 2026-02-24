@@ -4,35 +4,29 @@
 import os
 import re
 import sys
+import argparse
 from pathlib import Path
 from typing import Optional
 from opencc import OpenCC
 
-# 簡體轉繁體（可改成 s2twp 讓用詞更偏台灣）
-# s2t: Simplified Chinese -> Traditional Chinese
-# s2twp: Simplified Chinese -> Traditional Chinese (Taiwan phrases)
-cc = OpenCC("s2twp")
 
+def read_text_with_fallback(path: Path, force_encoding: Optional[str] = None) -> str:
+    """依照給定或自動偵測進行解碼讀取"""
+    if force_encoding and force_encoding.lower() != "auto":
+        return path.read_text(encoding=force_encoding, errors="replace")
 
-def read_text_with_fallback(path: Path) -> str:
-    """自動偵測常見編碼讀取檔案"""
-    encodings = ["utf-8-sig", "utf-8", "gb18030", "big5", "utf-16"]
+    encodings = ["utf-8-sig", "utf-8",
+                 "gb18030", "big5", "utf-16", "shift_jis"]
     for enc in encodings:
         try:
             return path.read_text(encoding=enc)
         except UnicodeDecodeError:
             continue
-    # 若全失敗，用 utf-8-sig 並忽略錯誤
     return path.read_text(encoding="utf-8-sig", errors="replace")
 
 
-def convert_text_preserve_tags(text: str) -> str:
-    """
-    轉換文字，但保留常見標記內容：
-    - ASS 標記：{\\xxx}
-    - HTML 標記：<...>
-    只轉換標記外的文字。
-    """
+def convert_text_preserve_tags(cc: OpenCC, text: str) -> str:
+    """轉換文字，但保留 ASS 標記 {\\xxx} 與 HTML 標記 <...>"""
     pattern = re.compile(r"(\{\\.*?\}|<[^>]+>)")
     parts = pattern.split(text)
 
@@ -40,7 +34,6 @@ def convert_text_preserve_tags(text: str) -> str:
     for part in parts:
         if not part:
             continue
-        # 若是標記，原樣保留
         if pattern.fullmatch(part):
             converted.append(part)
         else:
@@ -48,37 +41,26 @@ def convert_text_preserve_tags(text: str) -> str:
     return "".join(converted)
 
 
-def convert_srt(content: str) -> str:
-    """轉換 SRT"""
+def convert_srt(cc: OpenCC, content: str) -> str:
     time_pattern = re.compile(
-        r"^\s*\d{2}:\d{2}:\d{2},\d{3}\s*-->\s*\d{2}:\d{2}:\d{2},\d{3}"
-    )
-
+        r"^\s*\d{2}:\d{2}:\d{2},\d{3}\s*-->\s*\d{2}:\d{2}:\d{2},\d{3}")
     out_lines = []
+
     for line in content.splitlines(keepends=True):
         stripped = line.strip()
 
-        if stripped == "":
-            out_lines.append(line)
-            continue
-
-        if stripped.isdigit():
-            out_lines.append(line)
-            continue
-
-        if time_pattern.match(stripped):
+        if stripped == "" or stripped.isdigit() or time_pattern.match(stripped):
             out_lines.append(line)
             continue
 
         line_ending = "\n" if line.endswith("\n") else ""
-        converted_line = convert_text_preserve_tags(line.rstrip("\r\n"))
+        converted_line = convert_text_preserve_tags(cc, line.rstrip("\r\n"))
         out_lines.append(converted_line + line_ending)
 
     return "".join(out_lines)
 
 
-def convert_ass(content: str) -> str:
-    """轉換 ASS"""
+def convert_ass(cc: OpenCC, content: str) -> str:
     out_lines = []
     in_events = False
 
@@ -100,7 +82,7 @@ def convert_ass(content: str) -> str:
             if len(parts) == 10:
                 prefix = ",".join(parts[:9])
                 text_part = parts[9]
-                converted_text = convert_text_preserve_tags(text_part)
+                converted_text = convert_text_preserve_tags(cc, text_part)
                 new_line = prefix + "," + converted_text
                 if line.endswith("\n"):
                     new_line += "\n"
@@ -112,7 +94,12 @@ def convert_ass(content: str) -> str:
     return "".join(out_lines)
 
 
-def convert_file(input_path: Path, output_path: Optional[Path] = None) -> Path:
+def convert_file(input_path: Path,
+                 mode: str = "s2twp",
+                 suffix: str = ".zh-TW",
+                 encoding: str = "auto",
+                 replace_original: bool = False) -> Path:
+
     if not input_path.exists():
         raise FileNotFoundError(f"找不到檔案：{input_path}")
 
@@ -120,57 +107,62 @@ def convert_file(input_path: Path, output_path: Optional[Path] = None) -> Path:
     if ext not in {".srt", ".ass"}:
         raise ValueError(f"只支援 .srt 與 .ass 檔案，跳過 {input_path}")
 
-    # 使用自動探測編碼讀取
-    content = read_text_with_fallback(input_path)
+    content = read_text_with_fallback(input_path, force_encoding=encoding)
+    cc = OpenCC(mode)
 
     if ext == ".srt":
-        converted = convert_srt(content)
+        converted = convert_srt(cc, content)
     else:
-        converted = convert_ass(content)
+        converted = convert_ass(cc, content)
 
-    if output_path is None:
-        # 修改輸出檔名格式為 xxx.zh-TW.srt
+    if replace_original:
+        output_path = input_path
+    else:
         output_path = input_path.with_name(
-            f"{input_path.stem}.zh-TW{input_path.suffix}")
+            f"{input_path.stem}{suffix}{input_path.suffix}")
 
-    # 強制輸出為 UTF-8
     output_path.write_text(converted, encoding="utf-8")
     return output_path
 
 
-def process_path(p: Path):
-    if p.is_file():
-        if p.suffix.lower() in {".srt", ".ass"} and not p.name.endswith(".zh-TW.srt") and not p.name.endswith(".zh-TW.ass"):
-            try:
-                result = convert_file(p)
-                print(f"轉換完成：{result.name}")
-            except Exception as e:
-                print(f"錯誤 ({p.name})：{e}")
-    elif p.is_dir():
-        for child in p.iterdir():
-            if child.is_file() and child.suffix.lower() in {".srt", ".ass"}:
-                if not child.name.endswith(".zh-TW.srt") and not child.name.endswith(".zh-TW.ass"):
-                    try:
-                        result = convert_file(child)
-                        print(f"轉換完成：{result.name}")
-                    except Exception as e:
-                        print(f"錯誤 ({child.name})：{e}")
-
-
 def main():
-    if len(sys.argv) < 2:
-        print("用法：")
-        print(
-            "  python subtitle_s2t.py <input.srt|input.ass|directory> [output_path]")
-        sys.exit(1)
+    parser = argparse.ArgumentParser(description="字幕簡繁/繁簡轉換工具")
+    parser.add_argument("paths", nargs="+", help="檔案或包含字幕檔的資料夾路徑")
+    parser.add_argument("-m", "--mode", default="s2twp", choices=["s2twp", "s2tw", "s2t", "t2s"],
+                        help="轉換模式 (預設 s2twp，台灣慣用語)")
+    parser.add_argument("-s", "--suffix", default=".zh-TW",
+                        help="輸出檔名的後綴 (預設 .zh-TW，覆寫使用 --replace)")
+    parser.add_argument("-e", "--encoding", default="auto",
+                        help="強制來源編碼，不填則為自動偵測 (如 gb18030, shift_jis)")
+    parser.add_argument("--replace", action="store_true", help="覆寫原檔，不加入後綴")
 
-    # 支援多個檔案/資料夾拖曳進來 (Windows)
-    for path_str in sys.argv[1:]:
+    args = parser.parse_args()
+
+    for path_str in args.paths:
         p = Path(path_str)
         if not p.exists():
             continue
 
-        process_path(p)
+        if p.is_file():
+            if p.suffix.lower() in {".srt", ".ass"}:
+                try:
+                    result = convert_file(
+                        p, args.mode, args.suffix, args.encoding, args.replace)
+                    print(f"轉換完成：{result.name}")
+                except Exception as e:
+                    print(f"錯誤 ({p.name})：{e}")
+        elif p.is_dir():
+            for child in p.iterdir():
+                if child.is_file() and child.suffix.lower() in {".srt", ".ass"}:
+                    # 若不是覆寫模式，跳過已轉換後綴的檔案防呆
+                    if not args.replace and child.name.endswith(f"{args.suffix}{child.suffix}"):
+                        continue
+                    try:
+                        result = convert_file(
+                            child, args.mode, args.suffix, args.encoding, args.replace)
+                        print(f"轉換完成：{result.name}")
+                    except Exception as e:
+                        print(f"錯誤 ({child.name})：{e}")
 
 
 if __name__ == "__main__":

@@ -8,9 +8,9 @@ from pathlib import Path
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QListWidget, QTextEdit, QFileDialog, QMessageBox,
-    QProgressBar, QFrame, QSizePolicy
+    QProgressBar, QFrame, QSizePolicy, QFormLayout, QComboBox, QLineEdit, QCheckBox
 )
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QSettings
 from PySide6.QtGui import QFont, QColor, QPalette, QIcon
 
 # --- 現代深色主題 QSS (Qt Style Sheets) ---
@@ -33,6 +33,50 @@ QWidget {
 #HeaderSubtitle {
     font-size: 13px;
     color: #a6adc8;
+}
+
+/* 面板群組 */
+QFrame#PanelFrame {
+    background-color: #181825;
+    border-radius: 10px;
+}
+
+/* 下拉選單與輸入框 */
+QComboBox, QLineEdit {
+    background-color: #313244;
+    border: 1px solid #45475a;
+    border-radius: 5px;
+    padding: 5px;
+    color: #cdd6f4;
+    font-size: 13px;
+    min-height: 25px;
+}
+
+QComboBox:drop-down {
+    border: none;
+}
+
+QComboBox QAbstractItemView {
+    background-color: #313244;
+    border: 1px solid #45475a;
+    selection-background-color: #45475a;
+}
+
+/* 複選框 */
+QCheckBox {
+    spacing: 5px;
+}
+
+QCheckBox::indicator {
+    width: 20px;
+    height: 20px;
+    border-radius: 4px;
+    background-color: #313244;
+}
+
+QCheckBox::indicator:checked {
+    background-color: #89b4fa;
+    image: url(check.png); /* 如果有勾選圖標更好，這邊簡單用顏色區分 */
 }
 
 /* 按鈕樣式 */
@@ -95,22 +139,11 @@ QListWidget::item:selected {
     border-radius: 4px;
 }
 
-/* 滾動條 */
-QScrollBar:vertical {
-    border: none;
-    background: #181825;
-    width: 10px;
-    border-radius: 5px;
-}
-
-QScrollBar::handle:vertical {
-    background: #45475a;
-    min-height: 20px;
-    border-radius: 5px;
-}
-
-QScrollBar::handle:vertical:hover {
-    background: #585b70;
+/* 預覽視窗 */
+QTextEdit#PreviewBox {
+    background-color: #11111b;
+    border: 1px solid #313244;
+    font-family: Consolas, monospace;
 }
 
 /* 進度條 */
@@ -131,7 +164,6 @@ QProgressBar::chunk {
 
 
 class DropListWidget(QListWidget):
-    """自訂支援拖放的列表元件"""
     filesDropped = Signal(list)
 
     def __init__(self, parent=None):
@@ -142,17 +174,14 @@ class DropListWidget(QListWidget):
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls():
             event.accept()
-            # 拖曳時改變邊框顏色以給予反饋
             self.setStyleSheet("border: 2px dashed #a6e3a1;")
         else:
             event.ignore()
 
     def dragLeaveEvent(self, event):
-        # 恢復原本的樣式
         self.setStyleSheet("")
 
     def dropEvent(self, event):
-        # 恢復原本的樣式
         self.setStyleSheet("")
 
         if event.mimeData().hasUrls():
@@ -172,13 +201,27 @@ class ConversionThread(QThread):
     log_signal = Signal(str)
     finished_signal = Signal(bool)
 
-    def __init__(self, target_paths):
+    def __init__(self, target_paths, options):
         super().__init__()
         self.target_paths = target_paths
+        self.options = options
 
     def run(self):
         script_path = Path(__file__).parent / "subtitle_s2t.py"
-        cmd = [sys.executable, str(script_path)] + self.target_paths
+
+        # 組合指令與參數
+        cmd = [
+            sys.executable, str(script_path),
+            "--mode", self.options["mode"],
+            "--encoding", self.options["encoding"]
+        ]
+
+        if self.options["replace"]:
+            cmd.append("--replace")
+        else:
+            cmd.extend(["--suffix", self.options["suffix"]])
+
+        cmd.extend(self.target_paths)
 
         try:
             startupinfo = None
@@ -219,73 +262,64 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Subtitle S2T | 智能簡繁字幕轉換")
-        self.resize(750, 550)
-        self.setMinimumSize(600, 450)
+        self.resize(850, 650)
+        self.setMinimumSize(800, 550)
 
-        # 套用現代深色主題
+        # 載入本機設定紀錄
+        self.settings = QSettings("S2T_Project", "SubtitleConverter")
+
         self.setStyleSheet(MODERN_STYLE)
-
         self.target_paths = []
         self.init_ui()
+        self.load_settings()
 
     def init_ui(self):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
 
-        main_layout = QVBoxLayout(central_widget)
-        main_layout.setContentsMargins(30, 30, 30, 30)
+        main_layout = QHBoxLayout(central_widget)
+        main_layout.setContentsMargins(25, 25, 25, 25)
         main_layout.setSpacing(20)
 
-        # ====== 頂部 Header ======
+        # ==========================================
+        # 左欄：列表、日誌與執行按鈕
+        # ==========================================
+        left_panel = QWidget()
+        left_layout = QVBoxLayout(left_panel)
+        left_layout.setContentsMargins(0, 0, 0, 0)
+
+        # Header
         header_layout = QVBoxLayout()
         header_layout.setSpacing(5)
 
-        title_label = QLabel("Subtitle S2T Converter")
+        title_label = QLabel("Subtitle S2T")
         title_label.setObjectName("HeaderTitle")
         header_layout.addWidget(title_label)
 
-        subtitle_label = QLabel("保留時間軸與標記，完美體驗台灣慣用語的繁體字幕轉換。")
+        subtitle_label = QLabel("保留時間軸與標記，支援整批資料夾拖放。")
         subtitle_label.setObjectName("HeaderSubtitle")
         header_layout.addWidget(subtitle_label)
+        left_layout.addLayout(header_layout)
 
-        main_layout.addLayout(header_layout)
+        # 待處理清單區
+        list_header = QHBoxLayout()
+        list_header.addWidget(QLabel("待處理清單 (拖放檔案至此):"))
+        list_header.addStretch()
 
-        # ====== 拖放區列 ======
-        list_layout = QVBoxLayout()
-        list_layout.setSpacing(10)
-
-        list_header_layout = QHBoxLayout()
-        list_title = QLabel("待處理清單 (拖放檔案或資料夾至此):")
-        list_title.setStyleSheet("font-weight: bold; color: #b4befe;")
-        list_header_layout.addWidget(list_title)
-        list_header_layout.addStretch()
-
-        # 移除選定按鈕
-        self.btn_remove = QPushButton("移除選取")
-        self.btn_remove.setStyleSheet("padding: 5px 10px; font-size: 12px;")
-        self.btn_remove.clicked.connect(self.remove_selected)
-        list_header_layout.addWidget(self.btn_remove)
-
-        # 清空按鈕
         self.btn_clear = QPushButton("全部清空")
         self.btn_clear.setStyleSheet(
             "padding: 5px 10px; font-size: 12px; background-color: #f38ba8; color: #11111b;")
         self.btn_clear.clicked.connect(self.clear_list)
-        list_header_layout.addWidget(self.btn_clear)
+        list_header.addWidget(self.btn_clear)
+        left_layout.addLayout(list_header)
 
-        list_layout.addLayout(list_header_layout)
-
-        # 拖放清單元件
         self.list_widget = DropListWidget()
         self.list_widget.filesDropped.connect(self.add_dropped_paths)
-        list_layout.addWidget(self.list_widget)
+        self.list_widget.itemSelectionChanged.connect(
+            self.preview_selected_item)
+        left_layout.addWidget(self.list_widget, stretch=3)
 
-        main_layout.addLayout(list_layout, stretch=3)
-
-        # ====== 操作按鈕區 ======
         btn_layout = QHBoxLayout()
-        btn_layout.setSpacing(15)
-
         self.btn_add_files = QPushButton("+ 加入檔案")
         self.btn_add_files.clicked.connect(self.add_files)
         btn_layout.addWidget(self.btn_add_files)
@@ -293,30 +327,24 @@ class MainWindow(QMainWindow):
         self.btn_add_dir = QPushButton("+ 加入資料夾")
         self.btn_add_dir.clicked.connect(self.add_directory)
         btn_layout.addWidget(self.btn_add_dir)
-
         btn_layout.addStretch()
+        left_layout.addLayout(btn_layout)
 
-        main_layout.addLayout(btn_layout)
-
-        # ====== 日誌區 ======
-        log_title = QLabel("執行日誌:")
-        log_title.setStyleSheet("font-weight: bold; color: #6c7086;")
-        main_layout.addWidget(log_title)
-
+        # 日誌區
+        left_layout.addWidget(QLabel("執行日誌:"))
         self.log_text = QTextEdit()
         self.log_text.setReadOnly(True)
         self.log_text.setPlaceholderText("準備就緒。將在這裡顯示轉換結果...")
-        self.log_text.setFixedHeight(110)
+        self.log_text.setFixedHeight(100)
         self.log_text.setStyleSheet(
             "border: none; background-color: #11111b; color: #a6adc8; border-radius: 8px;")
-        main_layout.addWidget(self.log_text)
+        left_layout.addWidget(self.log_text)
 
-        # ====== 底部控制列 ======
+        # 執行列
         bottom_layout = QHBoxLayout()
         bottom_layout.setContentsMargins(0, 10, 0, 0)
-
         self.progress = QProgressBar()
-        self.progress.setRange(0, 0)  # 未知進度動畫
+        self.progress.setRange(0, 0)
         self.progress.setVisible(False)
         self.progress.setFixedHeight(4)
         bottom_layout.addWidget(self.progress)
@@ -326,26 +354,157 @@ class MainWindow(QMainWindow):
         self.btn_run.setCursor(Qt.PointingHandCursor)
         self.btn_run.clicked.connect(self.run_conversion)
         bottom_layout.addWidget(self.btn_run)
+        left_layout.addLayout(bottom_layout)
 
-        main_layout.addLayout(bottom_layout)
+        main_layout.addWidget(left_panel, stretch=6)
+
+        # ==========================================
+        # 右欄：控制面板與預覽
+        # ==========================================
+        right_panel = QFrame()
+        right_panel.setObjectName("PanelFrame")
+        right_panel.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
+        right_layout = QVBoxLayout(right_panel)
+        right_layout.setContentsMargins(20, 20, 20, 20)
+        right_layout.setSpacing(15)
+
+        # 控制面板標題
+        settings_title = QLabel("⚙️ 轉換設定")
+        settings_title.setStyleSheet(
+            "font-size: 16px; font-weight: bold; color: #b4befe;")
+        right_layout.addWidget(settings_title)
+
+        form_layout = QFormLayout()
+        form_layout.setSpacing(12)
+
+        # 轉換模式
+        self.combo_mode = QComboBox()
+        self.combo_mode.addItem("簡轉繁 (台灣用語 s2twp)", "s2twp")
+        self.combo_mode.addItem("簡轉繁 (標準 s2tw)", "s2tw")
+        self.combo_mode.addItem("簡轉繁 (傳統 s2t)", "s2t")
+        self.combo_mode.addItem("繁轉簡 (t2s)", "t2s")
+        self.combo_mode.currentIndexChanged.connect(self.save_settings)
+        form_layout.addRow("轉換模式:", self.combo_mode)
+
+        # 強制編碼
+        self.combo_encoding = QComboBox()
+        self.combo_encoding.addItems(
+            ["自動偵測 (auto)", "utf-8", "utf-8-sig", "gb18030", "big5", "shift_jis"])
+        self.combo_encoding.currentIndexChanged.connect(self.save_settings)
+        form_layout.addRow("來源編碼:", self.combo_encoding)
+
+        # 覆寫選項
+        self.check_replace = QCheckBox("直接覆寫原檔案 (不產生新檔案)")
+        self.check_replace.stateChanged.connect(self.toggle_suffix_input)
+        self.check_replace.stateChanged.connect(self.save_settings)
+        form_layout.addRow("", self.check_replace)
+
+        # 自訂後綴
+        self.input_suffix = QLineEdit()
+        self.input_suffix.setText(".zh-TW")
+        self.input_suffix.textChanged.connect(self.save_settings)
+        form_layout.addRow("輸出增加後綴:", self.input_suffix)
+
+        right_layout.addLayout(form_layout)
+
+        # 分隔線
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        line.setStyleSheet("background-color: #313244;")
+        right_layout.addWidget(line)
+
+        # 即時預覽區
+        preview_title = QLabel("👀 內容預覽 (前 5 行)")
+        preview_title.setStyleSheet(
+            "font-size: 14px; font-weight: bold; color: #a6e3a1;")
+        right_layout.addWidget(preview_title)
+
+        self.preview_box = QTextEdit()
+        self.preview_box.setObjectName("PreviewBox")
+        self.preview_box.setReadOnly(True)
+        self.preview_box.setLineWrapMode(QTextEdit.NoWrap)
+        self.preview_box.setPlaceholderText("在左側點選以預覽文字...")
+        right_layout.addWidget(self.preview_box)
+
+        main_layout.addWidget(right_panel, stretch=4)
+
+    def load_settings(self):
+        """讀取上次儲存的本機設定"""
+        mode = self.settings.value("mode", 0, type=int)
+        encoding = self.settings.value("encoding", 0, type=int)
+        replace = self.settings.value("replace", False, type=bool)
+        suffix = self.settings.value("suffix", ".zh-TW", type=str)
+
+        self.combo_mode.setCurrentIndex(mode)
+        self.combo_encoding.setCurrentIndex(encoding)
+        self.check_replace.setChecked(replace)
+        self.input_suffix.setText(suffix)
+        self.toggle_suffix_input()
+
+    def save_settings(self):
+        """設定異動時寫入磁碟保存"""
+        self.settings.setValue("mode", self.combo_mode.currentIndex())
+        self.settings.setValue("encoding", self.combo_encoding.currentIndex())
+        self.settings.setValue("replace", self.check_replace.isChecked())
+        self.settings.setValue("suffix", self.input_suffix.text())
+
+    def toggle_suffix_input(self):
+        state = not self.check_replace.isChecked()
+        self.input_suffix.setEnabled(state)
+        if not state:
+            self.input_suffix.setStyleSheet(
+                "background-color: #1e1e2e; color: #6c7086;")
+        else:
+            self.input_suffix.setStyleSheet("")
+
+    def preview_selected_item(self):
+        items = self.list_widget.selectedItems()
+        if not items:
+            self.preview_box.clear()
+            return
+
+        # 取得選中列的原始路徑
+        idx = self.list_widget.row(items[0])
+        if idx >= len(self.target_paths):
+            return
+
+        target = Path(self.target_paths[idx])
+
+        if target.is_dir():
+            self.preview_box.setPlainText("這是一個資料夾，無法預覽內容。")
+            return
+
+        if not target.exists() or target.suffix.lower() not in [".ass", ".srt"]:
+            self.preview_box.setPlainText("無法預覽此檔案。")
+            return
+
+        # 試著讀取前面幾行
+        try:
+            # 簡單呼叫原生的 fallback 函數（這裡直接簡單重寫讀取前五行避免依賴匯入過於複雜）
+            from subtitle_s2t import read_text_with_fallback
+            enc_str = self.combo_encoding.currentText().split(" ")[
+                0].replace("自動偵測", "auto")
+            content = read_text_with_fallback(target, force_encoding=enc_str)
+
+            lines = content.splitlines()
+            preview_text = "\n".join(lines[:8])
+            self.preview_box.setPlainText(preview_text)
+
+        except Exception as e:
+            self.preview_box.setPlainText(f"預覽錯誤:\n{str(e)}")
 
     def process_and_add_path(self, p):
         path_obj = Path(p)
         if not path_obj.exists():
             return
-
-        # 避免重複添加
         if p in self.target_paths:
             return
 
         self.target_paths.append(p)
-
-        # 根據是目錄還是檔案給予不同的標籤顯示
         if path_obj.is_dir():
             display_text = f"📁 {path_obj.name}/  ({path_obj})"
         else:
             display_text = f"📄 {path_obj.name}"
-
         self.list_widget.addItem(display_text)
 
     def add_dropped_paths(self, paths):
@@ -354,10 +513,7 @@ class MainWindow(QMainWindow):
 
     def add_files(self):
         filepaths, _ = QFileDialog.getOpenFileNames(
-            self,
-            "選擇字幕檔",
-            "",
-            "Subtitle files (*.srt *.ass);;All files (*.*)"
+            self, "選擇字幕檔", "", "Subtitle files (*.srt *.ass);;All files (*.*)"
         )
         for p in filepaths:
             self.process_and_add_path(p)
@@ -367,34 +523,23 @@ class MainWindow(QMainWindow):
         if dirpath:
             self.process_and_add_path(dirpath)
 
-    def remove_selected(self):
-        selected_items = self.list_widget.selectedItems()
-        if not selected_items:
-            return
-
-        for item in selected_items:
-            row = self.list_widget.row(item)
-            self.list_widget.takeItem(row)
-            if row < len(self.target_paths):
-                self.target_paths.pop(row)
-
     def clear_list(self):
         self.target_paths.clear()
         self.list_widget.clear()
         self.log_text.clear()
-
-    def log(self, message):
-        self.log_text.append(message)
-        scrollbar = self.log_text.verticalScrollBar()
-        scrollbar.setValue(scrollbar.maximum())
+        self.preview_box.clear()
 
     def set_ui_enabled(self, enabled):
         self.btn_run.setEnabled(enabled)
         self.btn_add_files.setEnabled(enabled)
         self.btn_add_dir.setEnabled(enabled)
         self.btn_clear.setEnabled(enabled)
-        self.btn_remove.setEnabled(enabled)
         self.list_widget.setAcceptDrops(enabled)
+        self.combo_mode.setEnabled(enabled)
+        self.combo_encoding.setEnabled(enabled)
+        self.check_replace.setEnabled(enabled)
+        self.input_suffix.setEnabled(
+            enabled if not self.check_replace.isChecked() else False)
 
     def run_conversion(self):
         if not self.target_paths:
@@ -404,9 +549,16 @@ class MainWindow(QMainWindow):
         self.set_ui_enabled(False)
         self.progress.setVisible(True)
         self.log_text.clear()
-        self.log("➤ 正在啟動轉換程序...")
+        self.log("➤ 正在套用設定並啟動轉換...")
 
-        self.thread = ConversionThread(self.target_paths)
+        options = {
+            "mode": self.combo_mode.itemData(self.combo_mode.currentIndex()),
+            "encoding": self.combo_encoding.currentText().split(" ")[0].replace("自動偵測", "auto"),
+            "replace": self.check_replace.isChecked(),
+            "suffix": self.input_suffix.text()
+        }
+
+        self.thread = ConversionThread(self.target_paths, options)
         self.thread.log_signal.connect(self.log)
         self.thread.finished_signal.connect(self.on_conversion_finished)
         self.thread.start()
@@ -417,9 +569,8 @@ class MainWindow(QMainWindow):
 
         if success:
             QMessageBox.information(
-                self,
-                "處理完成",
-                "🎉 轉換作業已順利結束！\n產生的繁體字幕檔已經保存在原本的目錄中。"
+                self, "處理完成",
+                "🎉 轉換作業已順利結束！\n產生的檔案已經保存在目標目錄中。"
             )
 
 
