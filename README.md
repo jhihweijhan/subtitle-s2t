@@ -20,18 +20,22 @@
 
 ### 🚀 一鍵安裝 (推薦)
 
+安裝腳本會自動配置 Python 獨立環境、註冊全域執行檔，並**自動建立應用程式桌面圖示與選單捷徑**，安裝完成後即可直接點擊啟動！
+
 #### macOS / Linux
-開啟終端機執行以下指令即可自動安裝所有依賴並註冊指令：
+開啟終端機執行以下指令：
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OfficeWorkTools/subtitle-s2t/master/install.sh | bash
 ```
 > 若無 `curl`，亦可使用 `wget -qO- https://raw.githubusercontent.com/OfficeWorkTools/subtitle-s2t/master/install.sh | bash`。
+> 安裝後會自動註冊至 Linux 應用程式選單，並在桌面建立啟動捷徑（附帶專屬圖示）。
 
 #### Windows (PowerShell)
 開啟 PowerShell 執行：
 ```powershell
 irm https://raw.githubusercontent.com/OfficeWorkTools/subtitle-s2t/master/install.ps1 | iex
 ```
+> 安裝後會自動在「桌面」與「開始功能表」建立專屬圖示的捷徑。
 
 #### 手動透過 uv tool 安裝
 若系統已安裝 [uv](https://github.com/astral-sh/uv)：
@@ -43,17 +47,18 @@ uv tool install --force git+https://github.com/OfficeWorkTools/subtitle-s2t.git
 
 ## 使用方式
 
-安裝完成後，可在任何路徑直接使用以下全域指令：
-
 ### 圖形介面 (GUI) 使用
 
 本工具提供美觀流暢的現代深色圖形介面（基於 PySide6），支援檔案預覽、拖放多個檔案/資料夾、自訂轉換選項等功能。
 
-- **已安裝者**：終端機直接輸入：
+- **點擊圖示啟動**：
+  - **Linux**：由應用程式列表搜尋「Subtitle S2T 字幕簡轉繁」或點擊桌面圖示直接啟動。
+  - **Windows**：點擊桌面或開始功能表的「Subtitle S2T」捷徑。
+- **命令列啟動**：
   ```bash
   subtitle-s2t-gui
   ```
-- **Windows 本地執行**：雙擊 `run_gui.bat`
+- **Windows 本地綠色版**：雙擊資料夾內的 `run_gui.bat`
 - **本地開發環境**：
   ```bash
   uv run subtitle-s2t-gui
@@ -113,4 +118,6 @@ uv tool install --force git+https://github.com/OfficeWorkTools/subtitle-s2t.git
   ```bash
   uv tool uninstall subtitle-s2t
   ```
+  *(若欲同步清除桌面與選單捷徑：Linux 可執行 `rm -f ~/.local/share/applications/subtitle-s2t.desktop ~/Desktop/subtitle-s2t.desktop`)*
+
 

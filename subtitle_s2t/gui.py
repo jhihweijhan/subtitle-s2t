@@ -262,6 +262,10 @@ class MainWindow(QMainWindow):
         self.resize(850, 650)
         self.setMinimumSize(800, 550)
 
+        icon_path = Path(__file__).parent / "assets" / "icon.png"
+        if icon_path.exists():
+            self.setWindowIcon(QIcon(str(icon_path)))
+
         # 載入本機設定紀錄
         self.settings = QSettings("S2T_Project", "SubtitleConverter")
 
@@ -582,7 +586,20 @@ class MainWindow(QMainWindow):
 
 
 def main():
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                "officeworktools.subtitle_s2t.gui.1.0"
+            )
+        except Exception:
+            pass
+
     app = QApplication(sys.argv)
+    icon_path = Path(__file__).parent / "assets" / "icon.png"
+    if icon_path.exists():
+        app.setWindowIcon(QIcon(str(icon_path)))
+
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

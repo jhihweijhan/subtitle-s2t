@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1e2e"/>
+      <stop offset="60%" stop-color="#252739"/>
+      <stop offset="100%" stop-color="#181825"/>
+    </linearGradient>
+    <linearGradient id="badgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#89b4fa"/>
+      <stop offset="100%" stop-color="#74c7ec"/>
+    </linearGradient>
+    <linearGradient id="screenGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#313244"/>
+      <stop offset="100%" stop-color="#1e1e2e"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.4"/>
+    </filter>
+  </defs>
+
+  <!-- Background Card with Shadow -->
+  <rect x="24" y="24" width="464" height="464" rx="96" fill="url(#bgGrad)" stroke="#89b4fa" stroke-width="8" filter="url(#shadow)"/>
+
+  <!-- Subtitle Screen Box -->
+  <rect x="76" y="86" width="360" height="216" rx="28" fill="url(#screenGrad)" stroke="#45475a" stroke-width="4"/>
+
+  <!-- Video / CC icon in top left of screen -->
+  <rect x="106" y="112" width="48" height="34" rx="8" fill="#45475a"/>
+  <text x="130" y="136" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="20" font-weight="900" fill="#89b4fa" text-anchor="middle">CC</text>
+
+  <!-- Subtitle Text Lines -->
+  <rect x="168" y="122" width="220" height="14" rx="7" fill="#585b70"/>
+  <rect x="110" y="174" width="292" height="22" rx="11" fill="#cdd6f4"/>
+  <rect x="146" y="214" width="220" height="20" rx="10" fill="#a6adc8"/>
+
+  <!-- Time / Progress Track -->
+  <rect x="106" y="266" width="300" height="10" rx="5" fill="#313244"/>
+  <rect x="106" y="266" width="180" height="10" rx="5" fill="#89b4fa"/>
+  <circle cx="286" cy="271" r="9" fill="#cdd6f4"/>
+
+  <!-- Translation Badge: 簡 ➔ 繁 -->
+  <rect x="76" y="336" width="360" height="108" rx="34" fill="url(#badgeGrad)" filter="url(#shadow)"/>
+  <text x="256" y="408" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif" font-size="46" font-weight="900" fill="#11111b" text-anchor="middle">簡 ➔ 繁</text>
+</svg>
