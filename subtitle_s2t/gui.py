@@ -4,7 +4,6 @@
 import os
 import sys
 import glob
-import subprocess
 import urllib.parse
 from pathlib import Path
 
@@ -234,55 +233,68 @@ class ConversionThread(QThread):
 
     def __init__(self, target_paths, options):
         super().__init__()
-        self.target_paths = target_paths
-        self.options = options
+        self.target_paths = list(target_paths)
+        self.options = dict(options)
 
-        # 組合指令與參數 (透過 -m subtitle_s2t 執行 CLI)
-        cmd = [
-            sys.executable, "-m", "subtitle_s2t",
-            "--mode", self.options["mode"],
-            "--encoding", self.options["encoding"]
-        ]
+    def run(self):
+        from .core import convert_file, normalize_and_resolve_path
 
-        if self.options["replace"]:
-            cmd.append("--replace")
+        mode = self.options.get("mode") or "s2twp"
+        encoding = self.options.get("encoding") or "auto"
+        replace = self.options.get("replace", False)
+        suffix = self.options.get("suffix") or ".zh-TW"
+
+        success_count = 0
+        fail_count = 0
+
+        for path_str in self.target_paths:
+            resolved_str = normalize_and_resolve_path(path_str)
+            p = Path(resolved_str)
+            if not p.exists():
+                self.log_signal.emit(f"✗ 找不到檔案或無法存取：{path_str}")
+                fail_count += 1
+                continue
+
+            if p.is_file():
+                if p.suffix.lower() in {".srt", ".ass"}:
+                    try:
+                        self.log_signal.emit(f"➤ 正在轉換：{p.name} ...")
+                        result = convert_file(
+                            p, mode=mode, suffix=suffix, encoding=encoding, replace_original=replace
+                        )
+                        self.log_signal.emit(f"✓ 轉換完成：{result.name}")
+                        success_count += 1
+                    except Exception as e:
+                        self.log_signal.emit(f"✗ 錯誤 ({p.name})：{e}")
+                        fail_count += 1
+                else:
+                    self.log_signal.emit(f"⚠️ 跳過不支援的格式：{p.name}")
+            elif p.is_dir():
+                sub_files = [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in {".srt", ".ass"}]
+                if not sub_files:
+                    self.log_signal.emit(f"⚠️ 資料夾內無可轉換的字幕檔案：{p.name}")
+                for child in sub_files:
+                    if not replace and child.name.endswith(f"{suffix}{child.suffix}"):
+                        continue
+                    try:
+                        self.log_signal.emit(f"➤ 正在轉換：{child.name} ...")
+                        result = convert_file(
+                            child, mode=mode, suffix=suffix, encoding=encoding, replace_original=replace
+                        )
+                        self.log_signal.emit(f"✓ 轉換完成：{result.name}")
+                        success_count += 1
+                    except Exception as e:
+                        self.log_signal.emit(f"✗ 錯誤 ({child.name})：{e}")
+                        fail_count += 1
+
+        if fail_count == 0 and success_count > 0:
+            self.log_signal.emit(f"\n🎉 轉換完成！共順利處理 {success_count} 個檔案。")
+            self.finished_signal.emit(True)
+        elif success_count > 0:
+            self.log_signal.emit(f"\n⚠️ 處理結束：{success_count} 個成功，{fail_count} 個失敗。")
+            self.finished_signal.emit(True)
         else:
-            cmd.extend(["--suffix", self.options["suffix"]])
-
-        cmd.extend(self.target_paths)
-
-        try:
-            startupinfo = None
-            if sys.platform == "win32":
-                startupinfo = subprocess.STARTUPINFO()
-                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-
-            process = subprocess.Popen(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                startupinfo=startupinfo
-            )
-
-            for line in iter(process.stdout.readline, ""):
-                if line:
-                    self.log_signal.emit(line.strip())
-
-            process.wait()
-
-            if process.returncode == 0:
-                self.log_signal.emit("\n✓ 轉換程序已順利完結")
-                self.finished_signal.emit(True)
-            else:
-                self.log_signal.emit(
-                    f"\n✗ 轉換發生錯誤 (Code: {process.returncode})")
-                self.finished_signal.emit(False)
-
-        except Exception as e:
-            self.log_signal.emit(f"執行錯誤: {e}")
+            self.log_signal.emit(f"\n✗ 轉換未完成或未處理任何有效檔案。")
             self.finished_signal.emit(False)
 
 
@@ -699,6 +711,11 @@ class MainWindow(QMainWindow):
                 self, "處理完成",
                 "🎉 轉換作業已順利結束！\n產生的檔案已經保存在目標目錄中。"
             )
+        else:
+            QMessageBox.warning(
+                self, "轉換未完成",
+                "⚠️ 轉換過程中發生錯誤或未成功處理檔案，請查看下方日誌以獲取詳細資訊。"
+            )
 
 
 def main():
@@ -717,6 +734,12 @@ def main():
         app.setWindowIcon(QIcon(str(icon_path)))
 
     window = MainWindow()
+
+    # 若啟動時帶入檔案參數 (例如從檔案總管拖曳到捷徑、右鍵開啟或命令列指定)
+    if len(sys.argv) > 1:
+        for arg in sys.argv[1:]:
+            window.process_and_add_path(arg)
+
     window.show()
     sys.exit(app.exec())
 
