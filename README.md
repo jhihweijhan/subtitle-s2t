@@ -9,6 +9,7 @@
 - **特效標籤保護**：智慧保留 ASS 特效代碼（`{\...}`）與 HTML 標籤（`<...>`），不破壞字幕樣式。
 - **智慧編碼偵測**：自動偵測多種編碼（UTF-8, UTF-8-sig, Big5, GB18030, GBK, UTF-16, Shift-JIS 等）。
 - **批次處理**：支援單檔轉換與資料夾批次快速轉換。
+- **網路共用支援 (SMB / NAS)**：支援直接瀏覽、拖放或貼上 SMB 網路路徑（例如 `smb://server/share` 或 `\\server\share`），自動解析本機掛載點。
 - **現代深色 GUI**：基於 PySide6 的圖形介面，支援拖放多個檔案/資料夾、即時內容預覽與詳細日誌。
 - **全域指令支援**：安裝後可在任何路徑直接使用 `subtitle-s2t` 與 `subtitle-s2t-gui`。
 - **一鍵式安裝**：支援透過 GitHub 一鍵 Shell / PowerShell 腳本自動安裝與更新。
@@ -58,6 +59,10 @@ uv tool install --force git+https://github.com/OfficeWorkTools/subtitle-s2t.git
   ```bash
   subtitle-s2t-gui
   ```
+- **多種加入檔案方式**：
+  - **＋ 加入檔案 / 📁 加入資料夾**：檔案選單已整合 SMB / 網路共用掛載捷徑，可直接選取。
+  - **🌐 輸入網路路徑**：可直接貼上 SMB 網路路徑（例如 `smb://192.168.1.100/share/movies` 或 Windows UNC `\\server\share`）。
+  - **拖曳放檔**：支援直接從檔案總管（Dolphin / Nautilus / Windows 檔案總管）拖曳本機或網路檔案/資料夾放至清單。
 - **Windows 本地綠色版**：雙擊資料夾內的 `run_gui.bat`
 - **本地開發環境**：
   ```bash

@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import os
 import sys
+import glob
 import subprocess
+import urllib.parse
 from pathlib import Path
 
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QListWidget, QTextEdit, QFileDialog, QMessageBox,
-    QProgressBar, QFrame, QSizePolicy, QFormLayout, QComboBox, QLineEdit, QCheckBox
+    QProgressBar, QFrame, QSizePolicy, QFormLayout, QComboBox, QLineEdit, QCheckBox,
+    QInputDialog
 )
-from PySide6.QtCore import QThread, Signal, Qt, QSettings
+from PySide6.QtCore import QThread, Signal, Qt, QSettings, QUrl
 from PySide6.QtGui import QFont, QColor, QPalette, QIcon
 
 # --- 現代深色主題 QSS (Qt Style Sheets) ---
@@ -163,6 +167,21 @@ QProgressBar::chunk {
 """
 
 
+from .core import normalize_and_resolve_path
+
+
+def resolve_url_or_path(item) -> str:
+    """統一解析 QUrl 或字串路徑"""
+    if isinstance(item, QUrl):
+        if item.isLocalFile():
+            path_str = item.toLocalFile()
+        else:
+            path_str = item.toString()
+    else:
+        path_str = str(item)
+    return normalize_and_resolve_path(path_str)
+
+
 class DropListWidget(QListWidget):
     filesDropped = Signal(list)
 
@@ -172,7 +191,7 @@ class DropListWidget(QListWidget):
         self.setSelectionMode(QListWidget.ExtendedSelection)
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls():
+        if event.mimeData().hasUrls() or event.mimeData().hasText():
             event.accept()
             self.setStyleSheet("border: 2px dashed #a6e3a1;")
         else:
@@ -183,16 +202,28 @@ class DropListWidget(QListWidget):
 
     def dropEvent(self, event):
         self.setStyleSheet("")
+        paths = []
 
         if event.mimeData().hasUrls():
             event.setDropAction(Qt.CopyAction)
             event.accept()
-            paths = []
             for url in event.mimeData().urls():
-                if url.isLocalFile():
-                    paths.append(url.toLocalFile())
-            if paths:
-                self.filesDropped.emit(paths)
+                resolved = resolve_url_or_path(url)
+                if resolved:
+                    paths.append(resolved)
+
+        elif event.mimeData().hasText():
+            event.setDropAction(Qt.CopyAction)
+            event.accept()
+            for line in event.mimeData().text().splitlines():
+                line = line.strip()
+                if line:
+                    resolved = resolve_url_or_path(line)
+                    if resolved:
+                        paths.append(resolved)
+
+        if paths:
+            self.filesDropped.emit(paths)
         else:
             event.ignore()
 
@@ -328,6 +359,12 @@ class MainWindow(QMainWindow):
         self.btn_add_dir = QPushButton("+ 加入資料夾")
         self.btn_add_dir.clicked.connect(self.add_directory)
         btn_layout.addWidget(self.btn_add_dir)
+
+        self.btn_add_network = QPushButton("🌐 輸入網路路徑")
+        self.btn_add_network.setToolTip("輸入或貼上 SMB / 網路共用路徑 (例如 smb://192.168.1.100/share 或 \\\\server\\share)")
+        self.btn_add_network.clicked.connect(self.add_network_path)
+        btn_layout.addWidget(self.btn_add_network)
+
         btn_layout.addStretch()
         left_layout.addLayout(btn_layout)
 
@@ -494,16 +531,62 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self.preview_box.setPlainText(f"預覽錯誤:\n{str(e)}")
 
+    def configure_file_dialog(self, dlg: QFileDialog):
+        """設定檔案對話框支援網路路徑與自動掛載目錄"""
+        try:
+            dlg.setSupportedSchemes(["file", "smb"])
+        except Exception:
+            pass
+
+        sidebar_urls = dlg.sidebarUrls()
+        uid = os.getuid() if hasattr(os, "getuid") else 1000
+
+        # 1. 自動加入 KDE Plasma KIO-FUSE SMB 掛載目錄
+        for kio_smb in glob.glob(f"/run/user/{uid}/kio-fuse*/smb/*"):
+            if os.path.exists(kio_smb):
+                u = QUrl.fromLocalFile(kio_smb)
+                if u not in sidebar_urls:
+                    sidebar_urls.append(u)
+        for kio in glob.glob(f"/run/user/{uid}/kio-fuse*/smb"):
+            if os.path.exists(kio):
+                u = QUrl.fromLocalFile(kio)
+                if u not in sidebar_urls:
+                    sidebar_urls.append(u)
+
+        # 2. 自動加入 GNOME GVFS SMB 掛載目錄
+        gvfs_dir = f"/run/user/{uid}/gvfs"
+        if os.path.exists(gvfs_dir):
+            for gvfs_mount in glob.glob(f"{gvfs_dir}/*"):
+                if os.path.exists(gvfs_mount):
+                    u = QUrl.fromLocalFile(gvfs_mount)
+                    if u not in sidebar_urls:
+                        sidebar_urls.append(u)
+
+        # 3. 常見本機掛載目錄
+        for mnt in ["/mnt", "/media"]:
+            if os.path.exists(mnt):
+                u = QUrl.fromLocalFile(mnt)
+                if u not in sidebar_urls:
+                    sidebar_urls.append(u)
+
+        try:
+            dlg.setSidebarUrls(sidebar_urls)
+        except Exception:
+            pass
+
     def process_and_add_path(self, p):
-        path_obj = Path(p)
+        resolved = normalize_and_resolve_path(str(p))
+        path_obj = Path(resolved)
+
         if not path_obj.exists():
+            self.log(f"⚠️ 無法存取或找不到路徑：{p}")
             return
-        if p in self.target_paths:
+        if resolved in self.target_paths:
             return
 
-        self.target_paths.append(p)
+        self.target_paths.append(resolved)
         if path_obj.is_dir():
-            display_text = f"📁 {path_obj.name}/  ({path_obj})"
+            display_text = f"📁 {path_obj.name}/  ({resolved})"
         else:
             display_text = f"📄 {path_obj.name}"
 
@@ -518,16 +601,48 @@ class MainWindow(QMainWindow):
             self.process_and_add_path(p)
 
     def add_files(self):
-        filepaths, _ = QFileDialog.getOpenFileNames(
-            self, "選擇字幕檔", "", "Subtitle files (*.srt *.ass);;All files (*.*)"
-        )
-        for p in filepaths:
-            self.process_and_add_path(p)
+        dlg = QFileDialog(self, "選擇字幕檔")
+        dlg.setFileMode(QFileDialog.ExistingFiles)
+        dlg.setNameFilters(["Subtitle files (*.srt *.ass)", "All files (*.*)"])
+        self.configure_file_dialog(dlg)
+        if dlg.exec():
+            for url in dlg.selectedUrls():
+                resolved = resolve_url_or_path(url)
+                if resolved:
+                    self.process_and_add_path(resolved)
 
     def add_directory(self):
-        dirpath = QFileDialog.getExistingDirectory(self, "選擇包含字幕的資料夾")
-        if dirpath:
-            self.process_and_add_path(dirpath)
+        dlg = QFileDialog(self, "選擇包含字幕的資料夾")
+        dlg.setFileMode(QFileDialog.Directory)
+        dlg.setOption(QFileDialog.ShowDirsOnly, True)
+        self.configure_file_dialog(dlg)
+        if dlg.exec():
+            for url in dlg.selectedUrls():
+                resolved = resolve_url_or_path(url)
+                if resolved:
+                    self.process_and_add_path(resolved)
+
+    def add_network_path(self):
+        text, ok = QInputDialog.getText(
+            self,
+            "加入網路路徑",
+            "請輸入或貼上 SMB / 網路路徑：\n(支援格式：smb://server/share/路徑 或 \\\\server\\share\\路徑)",
+            QLineEdit.Normal,
+            ""
+        )
+        if ok and text.strip():
+            resolved = normalize_and_resolve_path(text.strip())
+            p = Path(resolved)
+            if not p.exists():
+                QMessageBox.warning(
+                    self,
+                    "路徑無法存取",
+                    f"無法開啟該網路路徑：\n{text.strip()}\n\n"
+                    f"解析路徑：\n{resolved}\n\n"
+                    "提示：請確認該網路共用（SMB）已在檔案總管 (Dolphin/Nautilus) 中開啟或連線。"
+                )
+                return
+            self.process_and_add_path(resolved)
 
     def clear_list(self):
         self.target_paths.clear()
@@ -544,6 +659,7 @@ class MainWindow(QMainWindow):
         self.btn_run.setEnabled(enabled)
         self.btn_add_files.setEnabled(enabled)
         self.btn_add_dir.setEnabled(enabled)
+        self.btn_add_network.setEnabled(enabled)
         self.btn_clear.setEnabled(enabled)
         self.list_widget.setAcceptDrops(enabled)
         self.combo_mode.setEnabled(enabled)

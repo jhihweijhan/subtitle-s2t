@@ -3,12 +3,12 @@
 
 import argparse
 from pathlib import Path
-from .core import convert_file
+from .core import convert_file, normalize_and_resolve_path
 
 
 def main():
     parser = argparse.ArgumentParser(description="字幕簡繁/繁簡轉換工具")
-    parser.add_argument("paths", nargs="+", help="檔案或包含字幕檔的資料夾路徑")
+    parser.add_argument("paths", nargs="+", help="檔案或包含字幕檔的資料夾路徑 (支援本機與 SMB 網路路徑)")
     parser.add_argument("-m", "--mode", default="s2twp", choices=["s2twp", "s2tw", "s2t", "t2s"],
                         help="轉換模式 (預設 s2twp，台灣慣用語)")
     parser.add_argument("-s", "--suffix", default=".zh-TW",
@@ -20,8 +20,10 @@ def main():
     args = parser.parse_args()
 
     for path_str in args.paths:
-        p = Path(path_str)
+        resolved_str = normalize_and_resolve_path(path_str)
+        p = Path(resolved_str)
         if not p.exists():
+            print(f"錯誤：找不到檔案或無法存取路徑 ({path_str})")
             continue
 
         if p.is_file():

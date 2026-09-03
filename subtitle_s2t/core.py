@@ -1,10 +1,83 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import os
+import sys
+import glob
 import re
+import urllib.parse
 from pathlib import Path
 from typing import Optional
 from opencc import OpenCC
+
+
+def normalize_and_resolve_path(path_str: str) -> str:
+    """將網路路徑 (smb://, \\\\server\\share 等) 解析為本機可存取之路徑"""
+    path_str = str(path_str).strip("\"' ").strip()
+    if not path_str:
+        return ""
+
+    # 處理 file:// 開頭
+    if path_str.startswith("file://"):
+        parsed = urllib.parse.urlparse(path_str)
+        if sys.platform == "win32" and parsed.netloc:
+            netpath = parsed.path.lstrip("/").replace("/", "\\")
+            return f"\\\\{parsed.netloc}\\{netpath}"
+        path_str = urllib.parse.unquote(parsed.path)
+
+    # Windows 環境：將 smb:// 轉為 UNC 路徑 \\server\share
+    if sys.platform == "win32":
+        if path_str.startswith("smb://"):
+            parsed = urllib.parse.urlparse(path_str)
+            host = parsed.hostname or ""
+            rel_path = urllib.parse.unquote(parsed.path).lstrip("/").replace("/", "\\")
+            return f"\\\\{host}\\{rel_path}"
+        return os.path.normpath(path_str)
+
+    # Linux / macOS：將 Windows UNC (\\server\share 或 //server/share) 正規化為 smb://
+    if path_str.startswith(("\\\\", "//")):
+        clean = path_str.lstrip("\\/").replace("\\", "/")
+        path_str = f"smb://{clean}"
+
+    # 若為 smb:// 協定，解析對應至本機虛擬掛載目錄 (KIO-FUSE / GVFS)
+    if path_str.startswith("smb://"):
+        parsed = urllib.parse.urlparse(path_str)
+        host = parsed.hostname or ""
+        netloc = parsed.netloc or ""
+        share_and_path = urllib.parse.unquote(parsed.path).lstrip("/")
+
+        uid = os.getuid() if hasattr(os, "getuid") else 1000
+
+        # 1. 搜尋 KDE KIO-FUSE 掛載點 (/run/user/<uid>/kio-fuse*/smb/)
+        for kio_smb in glob.glob(f"/run/user/{uid}/kio-fuse*/smb"):
+            try:
+                for entry in os.listdir(kio_smb):
+                    if entry == netloc or entry == host or entry.endswith(f"@{host}") or entry == host:
+                        candidate = os.path.join(kio_smb, entry, share_and_path)
+                        if os.path.exists(candidate):
+                            return candidate
+                        parent = os.path.join(kio_smb, entry)
+                        if os.path.exists(parent):
+                            return candidate
+            except Exception:
+                pass
+
+        # 2. 搜尋 GNOME GVFS 掛載點 (/run/user/<uid>/gvfs/smb-share:*)
+        gvfs_dir = f"/run/user/{uid}/gvfs"
+        if os.path.exists(gvfs_dir):
+            try:
+                parts = share_and_path.split("/", 1)
+                share_name = parts[0]
+                sub_path = parts[1] if len(parts) > 1 else ""
+                for entry in os.listdir(gvfs_dir):
+                    if entry.startswith("smb-share:") and host in entry and (not share_name or f"share={share_name}" in entry):
+                        candidate = os.path.join(gvfs_dir, entry, sub_path)
+                        if os.path.exists(candidate):
+                            return candidate
+            except Exception:
+                pass
+
+    return path_str
 
 
 def read_text_with_fallback(path: Path, force_encoding: Optional[str] = None) -> str:
