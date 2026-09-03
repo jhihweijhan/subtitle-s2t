@@ -11,42 +11,101 @@
 - 支援整個資料夾批次轉換
 - 支援 Windows 拖放檔案／資料夾轉換（使用 `run_s2t.bat`）
 
-## 安裝與執行環境
+## 安裝方式
 
-本專案使用 [uv](https://github.com/astral-sh/uv) 進行環境管理，這是一個極速的 Python 包管理器與虛擬環境管理工具。
+### 🚀 一鍵安裝 (推薦)
 
-如果還沒有安裝 `uv`，請先參考官方教學安裝（例如在 Windows 使用 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`，或是在 macOS/Linux 使用 `curl -LsSf https://astral.sh/uv/install.sh | sh`）。
+#### macOS / Linux
+開啟終端機執行以下指令即可自動安裝所有依賴並註冊指令：
+```bash
+curl -fsSL https://raw.githubusercontent.com/OfficeWorkTools/subtitle-s2t/master/install.sh | bash
+```
+> 若無 `curl`，亦可使用 `wget -qO- https://raw.githubusercontent.com/OfficeWorkTools/subtitle-s2t/master/install.sh | bash`。
 
-安裝好 `uv` 後，專案在使用時會自動管理虛擬環境並安裝依賴，無須手動設定。
+#### Windows (PowerShell)
+開啟 PowerShell 執行：
+```powershell
+irm https://raw.githubusercontent.com/OfficeWorkTools/subtitle-s2t/master/install.ps1 | iex
+```
+
+#### 手動透過 uv tool 安裝
+若系統已安裝 [uv](https://github.com/astral-sh/uv)：
+```bash
+uv tool install --force git+https://github.com/OfficeWorkTools/subtitle-s2t.git
+```
+
+---
 
 ## 使用方式
 
+安裝完成後，可在任何路徑直接使用以下全域指令：
+
 ### 圖形介面 (GUI) 使用
 
-若是覺得指令太複雜，本工具也內建輕量的 Tkinter 介面。
+本工具提供美觀流暢的現代深色圖形介面（基於 PySide6），支援檔案預覽、拖放多個檔案/資料夾、自訂轉換選項等功能。
 
-- **Windows 用戶**：雙擊 `run_gui.bat` 打開應用程式介面
-- **命令列**：輸入以下指令即可啟動圖形介面：
+- **已安裝者**：終端機直接輸入：
   ```bash
-  uv run python gui.py
+  subtitle-s2t-gui
+  ```
+- **Windows 本地執行**：雙擊 `run_gui.bat`
+- **本地開發環境**：
+  ```bash
+  uv run subtitle-s2t-gui
   ```
 
-### 命令列使用
+### 命令列 (CLI) 使用
 
-```bash
-# 單一檔案
-uv run subtitle_s2t.py movie.srt
-uv run subtitle_s2t.py anime.ass
+- **已安裝者**：
+  ```bash
+  # 單一或多個檔案
+  subtitle-s2t movie.srt
+  subtitle-s2t anime.ass
 
-# 整個資料夾
-uv run subtitle_s2t.py /path/to/subtitles/
-```
+  # 整個資料夾批次轉換
+  subtitle-s2t /path/to/subtitles/
+  ```
+
+- **本地開發環境**：
+  ```bash
+  uv run subtitle-s2t movie.srt
+  uv run subtitle-s2t /path/to/subtitles/
+  ```
 
 預設會將處理過後的檔案輸出並加上後綴：
-
 - `movie.zh-TW.srt`
 - `anime.zh-TW.ass`
 
+進階參數說明：
+```text
+用法: subtitle-s2t [-h] [-m {s2twp,s2tw,s2t,t2s}] [-s SUFFIX] [-e ENCODING] [--replace] paths [paths ...]
+
+選項:
+  -h, --help            顯示說明訊息
+  -m, --mode            轉換模式 (預設 s2twp，台灣慣用語；可選 s2tw, s2t, t2s)
+  -s, --suffix          輸出檔名後綴 (預設 .zh-TW)
+  -e, --encoding        指定來源編碼，不填則為自動偵測 (例如 gb18030, shift_jis)
+  --replace             直接覆寫原檔，不另存新檔
+```
+
 ### Windows 快速拖曳
 
-如果你在 Windows 環境下，可以直接把**字幕檔案**或**裝滿字幕的資料夾**拖拉到 `run_s2t.bat` 上放開，程式就會自動列隊進行轉換，並把轉換好的檔案保存在原本資料夾當中。
+如果你在 Windows 環境下使用原始碼版本，可以直接把**字幕檔案**或**裝滿字幕的資料夾**拖拉到 `run_s2t.bat` 上放開，程式就會自動進行轉換，並將轉換完成的檔案儲存在原資料夾中。
+
+---
+
+## 更新與移除
+
+透過一鍵安裝或 `uv tool` 安裝的使用者：
+
+- **更新至最新版本**：
+  ```bash
+  uv tool upgrade subtitle-s2t
+  ```
+  *(或重新執行一次一鍵安裝指令)*
+
+- **解除安裝**：
+  ```bash
+  uv tool uninstall subtitle-s2t
+  ```
+

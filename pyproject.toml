@@ -1,10 +1,23 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "subtitle-s2t"
 version = "0.1.0"
-description = "Add your description here"
+description = "智能字幕簡繁轉換工具 (支援 .srt 與 .ass，支援 CLI 與 GUI)"
 readme = "README.md"
 requires-python = ">=3.8"
 dependencies = [
     "opencc-python-reimplemented>=0.1.7",
     "pyside6>=6.6.3.1",
 ]
+
+[project.scripts]
+subtitle-s2t = "subtitle_s2t.cli:main"
+subtitle-s2t-gui = "subtitle_s2t.gui:main"
+
+[project.urls]
+Homepage = "https://github.com/OfficeWorkTools/subtitle-s2t"
+Repository = "https://github.com/OfficeWorkTools/subtitle-s2t.git"
+

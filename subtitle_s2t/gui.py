@@ -206,12 +206,9 @@ class ConversionThread(QThread):
         self.target_paths = target_paths
         self.options = options
 
-    def run(self):
-        script_path = Path(__file__).parent / "subtitle_s2t.py"
-
-        # 組合指令與參數
+        # 組合指令與參數 (透過 -m subtitle_s2t 執行 CLI)
         cmd = [
-            sys.executable, str(script_path),
+            sys.executable, "-m", "subtitle_s2t",
             "--mode", self.options["mode"],
             "--encoding", self.options["encoding"]
         ]
@@ -480,8 +477,8 @@ class MainWindow(QMainWindow):
 
         # 試著讀取前面幾行
         try:
-            # 簡單呼叫原生的 fallback 函數（這裡直接簡單重寫讀取前五行避免依賴匯入過於複雜）
-            from subtitle_s2t import read_text_with_fallback
+            # 呼叫 core 中的 fallback 讀取函數
+            from .core import read_text_with_fallback
             enc_str = self.combo_encoding.currentText().split(" ")[
                 0].replace("自動偵測", "auto")
             content = read_text_with_fallback(target, force_encoding=enc_str)
@@ -584,8 +581,12 @@ class MainWindow(QMainWindow):
             )
 
 
-if __name__ == "__main__":
+def main():
     app = QApplication(sys.argv)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

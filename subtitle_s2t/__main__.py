@@ -1,0 +1,4 @@
+from subtitle_s2t.cli import main
+
+if __name__ == "__main__":
+    main()

@@ -9,3 +9,6 @@ env/
 .env
 .claude/
 *.ass
+dist/
+build/
+*.egg-info/
